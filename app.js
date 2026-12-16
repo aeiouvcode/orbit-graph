@@ -20,9 +20,44 @@ function dirty(){$('#saveState').textContent='Saving…';clearTimeout(timer);tim
 function showCrypto(mode){cryptoMode=mode;let create=mode==='create';$('#cryptoGate').hidden=false;$('#cryptoTitle').textContent=create?'Encrypt this project':'Unlock Orbit';$('#cryptoCopy').textContent=create?'Set a passphrase to encrypt browser storage and future exports. It cannot be recovered.':'Your project is encrypted in this browser. Enter the passphrase to unlock it.';$('#confirmWrap').hidden=!create;$('#passphraseConfirm').required=create;$('#cryptoSubmit').textContent=create?'Enable encryption':'Unlock project';$('#cryptoCancel').hidden=!create;$('#cryptoError').textContent='';$('#cryptoForm').reset();setTimeout(()=>$('#passphrase').focus(),20)}
 async function submitCrypto(e){e.preventDefault();let pass=$('#passphrase').value,err=$('#cryptoError');err.textContent='';if(pass.length<10)return err.textContent='Use at least 10 characters.';$('#cryptoSubmit').disabled=true;try{if(cryptoMode==='create'){if(pass!==$('#passphraseConfirm').value)throw Error('Passphrases do not match.');cryptoSalt=crypto.getRandomValues(new Uint8Array(16));cryptoKey=await derive(pass,cryptoSalt);await persist();$('#securityBtn').classList.add('secure');$('#securityBtn').textContent='◆ Encrypted';toast('Encryption enabled')}else{let x=JSON.parse(localStorage.getItem(KEY)),key=await derive(pass,cryptoSalt),value=await openEnvelope(x,key);if(!validMap(value))throw Error('Encrypted project is invalid.');cryptoKey=key;S=value;$('#securityBtn').classList.add('secure');$('#securityBtn').textContent='◆ Encrypted';render();toast('Project unlocked')}$('#cryptoGate').hidden=true;$('#passphrase').value='';$('#passphraseConfirm').value=''}catch(x){err.textContent=x.message==='Passphrases do not match.'?x.message:'Could not unlock. Check the passphrase.'}finally{$('#cryptoSubmit').disabled=false}}
 async function encryptedExport(){if(!cryptoKey)return showCrypto('create');let out=await seal(S,cryptoKey),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:'application/json'}));a.download='orbit-project.encrypted.orbit';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('Encrypted map exported')}
-function view(){let t=`translate(${S.view.x}px,${S.view.y}px) scale(${S.view.z})`;$('#world').style.transform=t;$('#edgeWorld').setAttribute('transform',t);$('#zoomText').textContent=Math.round(S.view.z*100)+'%';overflowHints()}
+function view(){let t=`translate(${S.view.x}px,${S.view.y}px) scale(${S.view.z})`;$('#world').style.transform=t;$('#edgeWorld').setAttribute('transform',t);$('#zoomText').textContent=Math.round(S.view.z*100)+'%';dedupeLabels();overflowHints()}
 function nodes(){let w=$('#world');w.innerHTML='';(S.groups||[]).forEach(g=>{let x=document.createElement('div');x.className='group-box';x.style.cssText=`left:${g.x}px;top:${g.y}px;width:${g.w}px;height:${g.h}px`;x.innerHTML=`<span>${esc(g.title)}</span>`;w.append(x)});S.nodes.forEach(n=>{let x=document.createElement('div');x.className=`node ${n.type}${S.selected===n.id?' selected':''}`;x.dataset.id=n.id;x.dataset.status=n.status;x.style.cssText=`left:${n.x}px;top:${n.y}px`;x.innerHTML=`<div class=node-top></div><div class="port in"></div><div class="port out"></div><div class=node-body><div class=node-meta><span><i class=status-dot></i>${sn(n.status)}</span><span>${n.type}</span></div><h3>${esc(n.title)}</h3><p>${esc(n.desc)}</p><div class=node-foot><div class=tinybar><i style="width:${n.progress}%"></i></div><span>${n.progress}%</span></div></div>`;x.onpointerdown=e=>downNode(e,n);w.append(x)})}
-function edges(){let o='';const pr=document.querySelector('.node .port.out'),mid=pr?pr.offsetTop+6:47;S.edges.forEach(e=>{let a=node(e.from),b=node(e.to);if(!a||!b)return;let x1=a.x+196,y1=a.y+mid,x2=b.x,y2=b.y+mid,d=Math.max(55,Math.abs(x2-x1)*.45);o+=`<path class="edge ${S.selected===a.id||S.selected===b.id?'active':''}" d="M${x1},${y1} C${x1+d},${y1} ${x2-d},${y2} ${x2},${y2}"/><text class=edge-label x="${(x1+x2)/2}" y="${(y1+y2)/2-7}" text-anchor=middle>${esc(e.label)}</text>`});$('#edgeWorld').innerHTML=o}
+function edges(){
+  let o='',skipped=0;
+  const pr=document.querySelector('.node .port.out'),mid=pr?pr.offsetTop+6:47;
+  const cards=S.nodes.map(n=>{const el=document.querySelector(`.node[data-id="${CSS.escape(n.id)}"]`);
+    return {x:n.x,y:n.y,w:el?el.offsetWidth:196,h:el?el.offsetHeight:99}});
+  const gLabels=[...document.querySelectorAll('.group-box')].map(gb=>{const sp=gb.querySelector('span');
+    return sp?{x:gb.offsetLeft+sp.offsetLeft,y:gb.offsetTop+sp.offsetTop,w:sp.offsetWidth,h:sp.offsetHeight}:null}).filter(Boolean);
+  const placed=[];
+  const over=(r,q)=>r.x<q.x+q.w&&r.x+r.w>q.x&&r.y<q.y+q.h&&r.y+r.h>q.y;
+  const cost=r=>{let a=0;
+    const add=q=>{if(!over(r,q))return;const w=Math.min(r.x+r.w,q.x+q.w)-Math.max(r.x,q.x),h=Math.min(r.y+r.h,q.y+q.h)-Math.max(r.y,q.y);a+=Math.max(0,w)*Math.max(0,h)};
+    cards.forEach(add);gLabels.forEach(add);placed.forEach(add);return a};
+  S.edges.forEach(e=>{
+    let a=node(e.from),b=node(e.to);if(!a||!b)return;
+    let x1=a.x+196,y1=a.y+mid,x2=b.x,y2=b.y+mid,d=Math.max(55,Math.abs(x2-x1)*.45);
+    const c1x=x1+d,c2x=x2-d;
+    const at=t=>{const u=1-t;return [u*u*u*x1+3*u*u*t*c1x+3*u*t*t*c2x+t*t*t*x2,u*u*u*y1+3*u*t*t*y2+3*u*u*t*y1+t*t*t*y2]};
+    const w=e.label.length*10.7+16,h=26;
+    let pick=null,best=null,bestCost=Infinity;
+    const off=[];for(const dy of [0,-26,26,-52,52,-78,78,-104,104])for(const dx of [0,-40,40,-80,80])off.push([dx,dy]);
+    for(const t of [.5,.42,.58,.34,.66,.26,.74,.18,.82,.1,.9]){
+      const [bx,by]=at(t);
+      for(const [dx,dy] of off){
+        const px=bx+dx,py=by+dy,r={x:px-w/2,y:py-h+4,w,h},c=cost(r);
+        if(c===0){pick={px,py,r};break}
+        if(c<bestCost){bestCost=c;best={px,py,r}}
+      }
+      if(pick)break;
+    }
+    if(!pick&&bestCost>0)pick=null;
+    o+=`<path class="edge ${S.selected===a.id||S.selected===b.id?'active':''}" d="M${x1},${y1} C${c1x},${y1} ${c2x},${y2} ${x2},${y2}"/>`;
+    if(pick){placed.push(pick.r);o+=`<text class=edge-label x="${pick.px}" y="${pick.py}" text-anchor=middle>${esc(e.label)}</text>`}
+    else skipped++;
+  });
+  $('#edgeWorld').innerHTML=o;
+}
 function removeEdge(id){checkpoint();S.edges=S.edges.filter(e=>e.id!==id);render();dirty();toast('Connection removed')}
 function inspect(){let n=node(S.selected);$('#inspector').classList.toggle('open',!!n);$('.emptyInspector').hidden=!!n;$('.details').hidden=!n;if(!n)return;$('#nodeTitle').value=n.title;$('#nodeDesc').value=n.desc;$('#nodeType').value=n.type;$('#nodeStatus').value=n.status;$('#nodeDue').value=n.due||'';$('#nodeProgress').value=n.progress;$('#nodeProgressOut').textContent=n.progress+'%';let es=S.edges.filter(e=>e.from===n.id||e.to===n.id);$('#connectionList').innerHTML=es.length?es.map(e=>`<div class=connection-item><span>${e.from===n.id?'→':'←'} ${esc(node(e.from===n.id?e.to:e.from)?.title)} · ${esc(e.label)}</span><button data-remove-edge="${esc(e.id)}" title="Remove connection">×</button></div>`).join(''):'<div class=connection-item>No connections yet</div>'}
 function meta(){let c={todo:0,doing:0,done:0};S.nodes.forEach(n=>c[n.status]=(c[n.status]||0)+1);$('#todoCount').textContent=c.todo;$('#doingCount').textContent=c.doing;$('#doneCount').textContent=c.done;let n=S.nodes.filter(n=>n.type!=='note'),p=n.length?Math.round(n.reduce((a,x)=>a+x.progress,0)/n.length):0;$('#progressText').textContent=p+'%';$('#progressBar').style.width=p+'%';$('#projectName').textContent=S.name;$('.crumb strong').textContent=S.name;$('#listRows').innerHTML=S.nodes.map(n=>`<div class=list-row data-id=${n.id}><div>${esc(n.title)}<small>${esc(n.desc)}</small></div><span>${sn(n.status)}</span><span>${n.type}</span></div>`).join('');$$('.list-row').forEach(r=>r.onclick=()=>{select(r.dataset.id);mode('map')})}
@@ -30,6 +65,18 @@ function mini(){let c=$('#mini'),q=c.getContext('2d');q.clearRect(0,0,180,110);q
 function render(){nodes();edges();inspect();meta();view();mini();updateHistory();$$('[data-remove-edge]').forEach(b=>b.onclick=()=>removeEdge(b.dataset.removeEdge))}function select(id){S.selected=id;render();dirty()}function toast(s){let x=$('#toast');x.textContent=s;x.classList.add('show');setTimeout(()=>x.classList.remove('show'),1300)}
 function downNode(e,n){e.stopPropagation();if(connecting){if(!from){from=n.id;select(n.id);toast('Now choose a destination node')}else if(from!==n.id){if(reaches(n.id,from)){from=null;connecting=false;$('#connectMode').classList.remove('active');return toast('That link would create a dependency loop')}checkpoint();S.edges.push({id:'e'+Date.now(),from,to:n.id,label:'depends'});from=null;connecting=false;$('#connectMode').classList.remove('active');select(n.id);toast('Connection created')}return}select(n.id);checkpoint();D={id:n.id,sx:e.clientX,sy:e.clientY,x:n.x,y:n.y};e.currentTarget.setPointerCapture(e.pointerId)}
 function add(type,x,y){checkpoint();let id='n'+Date.now();S.nodes.push({id,type,title:'New '+type,desc:'Add a useful description.',status:'todo',progress:0,x:x??(-S.view.x+innerWidth/2)/S.view.z,y:y??(-S.view.y+innerHeight/2)/S.view.z,due:''});select(id);setTimeout(()=>$('#nodeTitle').select(),30)}
+function dedupeLabels(){
+  const ov=(a,b)=>a.right>b.left+0.5&&a.left<b.right-0.5&&a.bottom>b.top+0.5&&a.top<b.bottom-0.5;
+  const cardR=[...document.querySelectorAll('.node')].map(e=>e.getBoundingClientRect());
+  const groupR=[...document.querySelectorAll('.group-box span')].map(e=>e.getBoundingClientRect());
+  const kept=[];
+  [...document.querySelectorAll('#edgeWorld .edge-label')].forEach(l=>{
+    const r=l.getBoundingClientRect();
+    if(cardR.some(c=>ov(r,c))||groupR.some(g=>ov(r,g))||kept.some(k=>ov(r,k)))l.remove();
+    else kept.push(r);
+  });
+  const w=$('#edgeWorld');if(w)w.dataset.skipped=S.edges.length-kept.length;
+}
 function overflowHints(){
   const st=$('#stage'),hints=$('#overflowHints'),fades=$('#overflowFades'),pad=6;
   if(!st||!hints||!fades||!S||!S.view)return;
@@ -72,7 +119,7 @@ function frameInitial(){
   const availW=Math.max(80,r.width-margin*2),availH=Math.max(80,r.height-top-bottom);
   const chromeOf=()=>[...document.querySelectorAll('.zoom,#mobileAdd,.minimap')].filter(e=>e.getClientRects().length).map(e=>e.getBoundingClientRect());
   const hits=()=>{let n=0;const ch=chromeOf();
-    document.querySelectorAll('.node').forEach(e=>{const c=e.getBoundingClientRect();
+    document.querySelectorAll('.node,.group-box span,.edge-label').forEach(e=>{const c=e.getBoundingClientRect();
       ch.forEach(q=>{if(c.right>q.left+0.5&&c.left<q.right-0.5&&c.bottom>q.top+0.5&&c.top<q.bottom-0.5)n++})});
     return n};
   let list=[root,...kids],b=box(list),fit=Math.min(availW/b.bw,availH/b.bh);
@@ -86,7 +133,7 @@ function frameInitial(){
     view();
     for(let i=0;i<2;i++){
       const ch=chromeOf();let dx=0;
-      document.querySelectorAll('.node').forEach(e=>{const c=e.getBoundingClientRect();
+      document.querySelectorAll('.node,.group-box span,.edge-label').forEach(e=>{const c=e.getBoundingClientRect();
         ch.forEach(q=>{if(c.right>q.left&&c.left<q.right&&c.bottom>q.top&&c.top<q.bottom)dx=Math.max(dx,c.right-q.left+8)})});
       if(!dx)break;
       const framedLeft=b.x0*S.view.z+S.view.x;

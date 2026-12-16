@@ -26,3 +26,4 @@ header{background:#f8faf9}.left,.inspector{background:#e9f0f2}main{background-co
 #overflowHints .hint:hover{background:#faf8f1}
 #overflowHints[hidden],#overflowHints .hint[hidden],#overflowFades .fade[hidden]{display:none}
 @media(max-width:900px){#overflowHints{top:52px;right:10px}}
+@media(min-width:901px){.node-meta{flex-direction:row;justify-content:space-between;align-items:center;font-size:12.5px;gap:0}.node-meta span:last-child{align-self:auto}.node p{height:65px}}
