@@ -27,6 +27,15 @@
  <div class="storage">LOCAL-FIRST<div>Your map stays in this browser.</div></div>
 </aside>
 <main id="stage">
+ <div id="overflowFades" aria-hidden="true">
+  <div class="fade" data-dir="left" hidden></div><div class="fade" data-dir="right" hidden></div><div class="fade" data-dir="top" hidden></div><div class="fade" data-dir="bottom" hidden></div>
+ </div>
+ <div id="overflowHints" aria-label="Graph continues">
+  <button class="hint" type="button" data-dir="left" data-overflow-indicator hidden><span aria-hidden="true">&#8592;</span><b>0</b></button>
+  <button class="hint" type="button" data-dir="right" data-overflow-indicator hidden><span aria-hidden="true">&#8594;</span><b>0</b></button>
+  <button class="hint" type="button" data-dir="top" data-overflow-indicator hidden><span aria-hidden="true">&#8593;</span><b>0</b></button>
+  <button class="hint" type="button" data-dir="bottom" data-overflow-indicator hidden><span aria-hidden="true">&#8595;</span><b>0</b></button>
+ </div>
  <div id="mapView"><svg id="edges"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker></defs><g id="edgeWorld"></g></svg><div id="world"></div></div>
  <div id="listView" hidden><div class="list-head"><div>Project nodes</div><span>Status</span><span>Type</span></div><div id="listRows"></div></div>
  <div class="canvas-top"><div class="crumb"><span>All projects</span><b>›</b><strong>Launch System</strong></div><div class="stats"><span><b id="progressText">42%</b> complete</span><div class="bar"><i id="progressBar"></i></div></div></div>
