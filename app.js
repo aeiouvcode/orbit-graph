@@ -44,18 +44,15 @@ function edges(){
     const c1x=x1+d,c2x=x2-d;
     const at=t=>{const u=1-t;return [u*u*u*x1+3*u*u*t*c1x+3*u*t*t*c2x+t*t*t*x2,u*u*u*y1+3*u*t*t*y2+3*u*u*t*y1+t*t*t*y2]};
     const w=28,h=28;
-    let pick=null,best=null,bestCost=Infinity;
-    const off=[];for(const dy of [0,-26,26,-52,52,-78,78,-104,104])for(const dx of [0,-40,40,-80,80])off.push([dx,dy]);
-    for(const t of [.5,.42,.58,.34,.66,.26,.74,.18,.82,.1,.9]){
-      const [bx,by]=at(t);
-      for(const [dx,dy] of off){
-        const px=bx+dx,py=by+dy,r={x:px-w/2,y:py-h+4,w,h},c=cost(r);
-        if(c===0){pick={px,py,r};break}
-        if(c<bestCost){bestCost=c;best={px,py,r}}
-      }
-      if(pick)break;
+    const ts=[];for(let k=0;k<=20;k++){const d=k/20*0.42;if(k===0)ts.push(.5);else{ts.push(.5-d,.5+d)}}
+    let pick=null;
+    const [mx,my]=at(.5);
+    for(const t of ts){
+      if(t<.06||t>.94)continue;
+      const [px,py]=at(t),r={x:px-w/2,y:py-h/2,w,h};
+      if(cost(r)===0){pick={px,py,r,d:Math.round(Math.hypot(px-mx,py-my))};break}
     }
-    if(!pick&&bestCost>0)pick=null;
+
     o+=`<path class="edge ${S.selected===a.id||S.selected===b.id?'active':''}" d="M${x1},${y1} C${c1x},${y1} ${c2x},${y2} ${x2},${y2}"/>`;
     const focus=S.selected||hoverId;
     if(focus&&(e.from===focus||e.to===focus)){
@@ -63,7 +60,7 @@ function edges(){
       const ob=oh?oh.getBoundingClientRect():null;
       if(ob&&ob.right>sr0.left&&ob.left<sr0.right&&ob.bottom>sr0.top&&ob.top<sr0.bottom){
         eligible++;
-        if(pick){placed.push(pick.r);o+=`<g class="edge-badge" transform="translate(${pick.px},${pick.py})"><rect x="-12" y="-12" width="24" height="24"/><circle r="3.5"/></g>`}
+        if(pick){placed.push(pick.r);o+=`<g class="edge-badge" data-slide="${pick.d||0}" transform="translate(${pick.px},${pick.py})"><rect x="-12" y="-12" width="24" height="24"/><circle r="3.5"/></g>`}
       }
     }
     else skipped++;
@@ -93,11 +90,17 @@ function render(){nodes();edges();inspect();meta();view();mini();updateHistory()
     else if(b>sr.bottom-pad)dy=sr.bottom-pad-b;
   }else{
     const el2=document.querySelector(`.node[data-id="${CSS.escape(n.id)}"]`),q=el2.getBoundingClientRect();
-    dx=(sr.left+sr.width/2)-(q.left+q.right)/2;
-    dy=(sr.top+sr.height/2)-(q.top+q.bottom)/2;
+    const cx=(q.left+q.right)/2,cy=(q.top+q.bottom)/2;
+    let nx=0,ny=0,cnt=0;
+    els.forEach(e2=>{if(e2===el2)return;const b2=e2.getBoundingClientRect();nx+=(b2.left+b2.right)/2;ny+=(b2.top+b2.bottom)/2;cnt++});
+    if(cnt){nx/=cnt;ny/=cnt}
+    const biasX=cnt&&Math.abs(nx-cx)>q.width*0.15,biasY=cnt&&Math.abs(ny-cy)>q.height*0.15;
+    const tx=biasX?((nx>cx?sr.left+pad:sr.right-pad-q.width)+q.width/2):(sr.left+sr.width/2);
+    const ty=biasY?((ny>cy?sr.top+pad:sr.bottom-pad-q.height)+q.height/2):(sr.top+sr.height/2);
+    dx=tx-cx;dy=ty-cy;
   }
   if(Math.abs(dx)<0.5&&Math.abs(dy)<0.5)return;
-  S.view.x+=dx;S.view.y+=dy;view();dirty();
+  S.view.x+=dx;S.view.y+=dy;view();edges();view();dirty();
 }
 function select(id){panelClosed=false;S.selected=id;render();dirty()}function toast(s){let x=$('#toast');x.textContent=s;x.classList.add('show');setTimeout(()=>x.classList.remove('show'),1300)}
 function downNode(e,n){e.stopPropagation();if(connecting){if(!from){from=n.id;select(n.id);toast('Now choose a destination node')}else if(from!==n.id){if(reaches(n.id,from)){from=null;connecting=false;$('#connectMode').classList.remove('active');return toast('That link would create a dependency loop')}checkpoint();S.edges.push({id:'e'+Date.now(),from,to:n.id,label:'depends'});from=null;connecting=false;$('#connectMode').classList.remove('active');select(n.id);toast('Connection created')}return}select(n.id);checkpoint();D={id:n.id,sx:e.clientX,sy:e.clientY,x:n.x,y:n.y};moved=false;e.currentTarget.setPointerCapture(e.pointerId)}
