@@ -22,7 +22,7 @@ async function submitCrypto(e){e.preventDefault();let pass=$('#passphrase').valu
 async function encryptedExport(){if(!cryptoKey)return showCrypto('create');let out=await seal(S,cryptoKey),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:'application/json'}));a.download='orbit-project.encrypted.orbit';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('Encrypted map exported')}
 function view(){let t=`translate(${S.view.x}px,${S.view.y}px) scale(${S.view.z})`;$('#world').style.transform=t;$('#edgeWorld').setAttribute('transform',t);$('#zoomText').textContent=Math.round(S.view.z*100)+'%';overflowHints()}
 function nodes(){let w=$('#world');w.innerHTML='';(S.groups||[]).forEach(g=>{let x=document.createElement('div');x.className='group-box';x.style.cssText=`left:${g.x}px;top:${g.y}px;width:${g.w}px;height:${g.h}px`;x.innerHTML=`<span>${esc(g.title)}</span>`;w.append(x)});S.nodes.forEach(n=>{let x=document.createElement('div');x.className=`node ${n.type}${S.selected===n.id?' selected':''}`;x.dataset.id=n.id;x.dataset.status=n.status;x.style.cssText=`left:${n.x}px;top:${n.y}px`;x.innerHTML=`<div class=node-top></div><div class="port in"></div><div class="port out"></div><div class=node-body><div class=node-meta><span><i class=status-dot></i>${sn(n.status)}</span><span>${n.type}</span></div><h3>${esc(n.title)}</h3><p>${esc(n.desc)}</p><div class=node-foot><div class=tinybar><i style="width:${n.progress}%"></i></div><span>${n.progress}%</span></div></div>`;x.onpointerdown=e=>downNode(e,n);w.append(x)})}
-function edges(){let o='';S.edges.forEach(e=>{let a=node(e.from),b=node(e.to);if(!a||!b)return;let x1=a.x+196,y1=a.y+47,x2=b.x,y2=b.y+47,d=Math.max(55,Math.abs(x2-x1)*.45);o+=`<path class="edge ${S.selected===a.id||S.selected===b.id?'active':''}" d="M${x1},${y1} C${x1+d},${y1} ${x2-d},${y2} ${x2},${y2}"/><text class=edge-label x="${(x1+x2)/2}" y="${(y1+y2)/2-7}" text-anchor=middle>${esc(e.label)}</text>`});$('#edgeWorld').innerHTML=o}
+function edges(){let o='';const pr=document.querySelector('.node .port.out'),mid=pr?pr.offsetTop+6:47;S.edges.forEach(e=>{let a=node(e.from),b=node(e.to);if(!a||!b)return;let x1=a.x+196,y1=a.y+mid,x2=b.x,y2=b.y+mid,d=Math.max(55,Math.abs(x2-x1)*.45);o+=`<path class="edge ${S.selected===a.id||S.selected===b.id?'active':''}" d="M${x1},${y1} C${x1+d},${y1} ${x2-d},${y2} ${x2},${y2}"/><text class=edge-label x="${(x1+x2)/2}" y="${(y1+y2)/2-7}" text-anchor=middle>${esc(e.label)}</text>`});$('#edgeWorld').innerHTML=o}
 function removeEdge(id){checkpoint();S.edges=S.edges.filter(e=>e.id!==id);render();dirty();toast('Connection removed')}
 function inspect(){let n=node(S.selected);$('#inspector').classList.toggle('open',!!n);$('.emptyInspector').hidden=!!n;$('.details').hidden=!n;if(!n)return;$('#nodeTitle').value=n.title;$('#nodeDesc').value=n.desc;$('#nodeType').value=n.type;$('#nodeStatus').value=n.status;$('#nodeDue').value=n.due||'';$('#nodeProgress').value=n.progress;$('#nodeProgressOut').textContent=n.progress+'%';let es=S.edges.filter(e=>e.from===n.id||e.to===n.id);$('#connectionList').innerHTML=es.length?es.map(e=>`<div class=connection-item><span>${e.from===n.id?'→':'←'} ${esc(node(e.from===n.id?e.to:e.from)?.title)} · ${esc(e.label)}</span><button data-remove-edge="${esc(e.id)}" title="Remove connection">×</button></div>`).join(''):'<div class=connection-item>No connections yet</div>'}
 function meta(){let c={todo:0,doing:0,done:0};S.nodes.forEach(n=>c[n.status]=(c[n.status]||0)+1);$('#todoCount').textContent=c.todo;$('#doingCount').textContent=c.doing;$('#doneCount').textContent=c.done;let n=S.nodes.filter(n=>n.type!=='note'),p=n.length?Math.round(n.reduce((a,x)=>a+x.progress,0)/n.length):0;$('#progressText').textContent=p+'%';$('#progressBar').style.width=p+'%';$('#projectName').textContent=S.name;$('.crumb strong').textContent=S.name;$('#listRows').innerHTML=S.nodes.map(n=>`<div class=list-row data-id=${n.id}><div>${esc(n.title)}<small>${esc(n.desc)}</small></div><span>${sn(n.status)}</span><span>${n.type}</span></div>`).join('');$$('.list-row').forEach(r=>r.onclick=()=>{select(r.dataset.id);mode('map')})}
@@ -55,22 +55,46 @@ function chromeInset(edge){
   $$(sel).forEach(el=>{if(!el.getClientRects().length)return;const b=el.getBoundingClientRect();inset=Math.max(inset,edge==='top'?b.bottom-sr.top:sr.bottom-b.top)});
   return inset+10;
 }
+const LEGIBLE_Z=13/17, MAX_Z=.85;
 function frameInitial(){
   if(!S||!S.nodes.length)return;
   const root=S.nodes.find(n=>n.type==='project'&&!S.edges.some(e=>e.to===n.id))||S.nodes.find(n=>!S.edges.some(e=>e.to===n.id))||S.nodes[0];
   const kids=[...new Set(S.edges.filter(e=>e.from===root.id).map(e=>e.to))].map(node).filter(Boolean);
-  const list=[root,...kids];
   const el=id=>document.querySelector(`.node[data-id="${CSS.escape(id)}"]`);
+  const box=list=>{
+    const x0=Math.min(...list.map(n=>n.x)),y0=Math.min(...list.map(n=>n.y));
+    const x1=Math.max(...list.map(n=>n.x+(el(n.id)?el(n.id).offsetWidth:196)));
+    const y1=Math.max(...list.map(n=>n.y+(el(n.id)?el(n.id).offsetHeight:99)));
+    return {x0,y0,bw:Math.max(1,x1-x0),bh:Math.max(1,y1-y0)};
+  };
   const r=$('#stage').getBoundingClientRect(),margin=8;
   const top=chromeInset('top'),bottom=chromeInset('bottom');
-  const x0=Math.min(...list.map(n=>n.x)),y0=Math.min(...list.map(n=>n.y));
-  const x1=Math.max(...list.map(n=>n.x+(el(n.id)?el(n.id).offsetWidth:196)));
-  const y1=Math.max(...list.map(n=>n.y+(el(n.id)?el(n.id).offsetHeight:99)));
-  const bw=Math.max(1,x1-x0),bh=Math.max(1,y1-y0);
   const availW=Math.max(80,r.width-margin*2),availH=Math.max(80,r.height-top-bottom);
-  S.view.z=Math.max(.45,Math.min(1,availW/bw,availH/bh));
-  S.view.x=(r.width-bw*S.view.z)/2-x0*S.view.z;
-  S.view.y=top+Math.max(0,(availH-bh*S.view.z)/2)-y0*S.view.z;
+  const chromeOf=()=>[...document.querySelectorAll('.zoom,#mobileAdd,.minimap')].filter(e=>e.getClientRects().length).map(e=>e.getBoundingClientRect());
+  const hits=()=>{let n=0;const ch=chromeOf();
+    document.querySelectorAll('.node').forEach(e=>{const c=e.getBoundingClientRect();
+      ch.forEach(q=>{if(c.right>q.left+0.5&&c.left<q.right-0.5&&c.bottom>q.top+0.5&&c.top<q.bottom-0.5)n++})});
+    return n};
+  let list=[root,...kids],b=box(list),fit=Math.min(availW/b.bw,availH/b.bh);
+  if(fit<LEGIBLE_Z){list=[root];b=box(list);fit=Math.min(availW/b.bw,availH/b.bh)}
+  const zTop=Math.max(LEGIBLE_Z,Math.min(MAX_Z,fit));
+  const tries=[];for(let i=0;i<6;i++)tries.push(zTop-(zTop-LEGIBLE_Z)*i/5);
+  for(const z of tries){
+    S.view.z=z;
+    S.view.x=(r.width-b.bw*z)/2-b.x0*z;
+    S.view.y=top+Math.max(0,(availH-b.bh*z)/2)-b.y0*z;
+    view();
+    for(let i=0;i<2;i++){
+      const ch=chromeOf();let dx=0;
+      document.querySelectorAll('.node').forEach(e=>{const c=e.getBoundingClientRect();
+        ch.forEach(q=>{if(c.right>q.left&&c.left<q.right&&c.bottom>q.top&&c.top<q.bottom)dx=Math.max(dx,c.right-q.left+8)})});
+      if(!dx)break;
+      const framedLeft=b.x0*S.view.z+S.view.x;
+      S.view.x-=Math.min(dx,Math.max(0,framedLeft-margin));
+      view();
+    }
+    if(!hits())break;
+  }
   view();
 }
 function fit(){if(!S.nodes.length)return;let r=$('#stage').getBoundingClientRect(),a=Math.min(...S.nodes.map(n=>n.x)),b=Math.max(...S.nodes.map(n=>n.x+196)),c=Math.min(...S.nodes.map(n=>n.y)),d=Math.max(...S.nodes.map(n=>n.y+100));S.view.z=Math.max(.35,Math.min(1.1,(r.width-100)/(b-a),(r.height-120)/(d-c)));S.view.x=(r.width-(b-a)*S.view.z)/2-a*S.view.z;S.view.y=(r.height-(d-c)*S.view.z)/2-c*S.view.z;view();dirty()}
