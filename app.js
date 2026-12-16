@@ -20,7 +20,7 @@ function dirty(){$('#saveState').textContent='Saving…';clearTimeout(timer);tim
 function showCrypto(mode){cryptoMode=mode;let create=mode==='create';$('#cryptoGate').hidden=false;$('#cryptoTitle').textContent=create?'Encrypt this project':'Unlock Orbit';$('#cryptoCopy').textContent=create?'Set a passphrase to encrypt browser storage and future exports. It cannot be recovered.':'Your project is encrypted in this browser. Enter the passphrase to unlock it.';$('#confirmWrap').hidden=!create;$('#passphraseConfirm').required=create;$('#cryptoSubmit').textContent=create?'Enable encryption':'Unlock project';$('#cryptoCancel').hidden=!create;$('#cryptoError').textContent='';$('#cryptoForm').reset();setTimeout(()=>$('#passphrase').focus(),20)}
 async function submitCrypto(e){e.preventDefault();let pass=$('#passphrase').value,err=$('#cryptoError');err.textContent='';if(pass.length<10)return err.textContent='Use at least 10 characters.';$('#cryptoSubmit').disabled=true;try{if(cryptoMode==='create'){if(pass!==$('#passphraseConfirm').value)throw Error('Passphrases do not match.');cryptoSalt=crypto.getRandomValues(new Uint8Array(16));cryptoKey=await derive(pass,cryptoSalt);await persist();$('#securityBtn').classList.add('secure');$('#securityBtn').textContent='◆ Encrypted';toast('Encryption enabled')}else{let x=JSON.parse(localStorage.getItem(KEY)),key=await derive(pass,cryptoSalt),value=await openEnvelope(x,key);if(!validMap(value))throw Error('Encrypted project is invalid.');cryptoKey=key;S=value;$('#securityBtn').classList.add('secure');$('#securityBtn').textContent='◆ Encrypted';render();toast('Project unlocked')}$('#cryptoGate').hidden=true;$('#passphrase').value='';$('#passphraseConfirm').value=''}catch(x){err.textContent=x.message==='Passphrases do not match.'?x.message:'Could not unlock. Check the passphrase.'}finally{$('#cryptoSubmit').disabled=false}}
 async function encryptedExport(){if(!cryptoKey)return showCrypto('create');let out=await seal(S,cryptoKey),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,2)],{type:'application/json'}));a.download='orbit-project.encrypted.orbit';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('Encrypted map exported')}
-function view(){let t=`translate(${S.view.x}px,${S.view.y}px) scale(${S.view.z})`;$('#world').style.transform=t;$('#edgeWorld').setAttribute('transform',t);$('#zoomText').textContent=Math.round(S.view.z*100)+'%';dedupeLabels();overflowHints()}
+function view(){let t=`translate(${S.view.x}px,${S.view.y}px) scale(${S.view.z})`,a=`translate(${S.view.x},${S.view.y}) scale(${S.view.z})`;$('#world').style.transform=t;$('#edgeWorld').setAttribute('transform',a);$('#zoomText').textContent=Math.round(S.view.z*100)+'%';dedupeLabels();overflowHints()}
 function nodes(){let w=$('#world');w.innerHTML='';(S.groups||[]).forEach(g=>{let x=document.createElement('div');x.className='group-box';x.style.cssText=`left:${g.x}px;top:${g.y}px;width:${g.w}px;height:${g.h}px`;x.innerHTML=`<span>${esc(g.title)}</span>`;w.append(x)});S.nodes.forEach(n=>{let x=document.createElement('div');x.className=`node ${n.type}${S.selected===n.id?' selected':''}`;x.dataset.id=n.id;x.dataset.status=n.status;x.style.cssText=`left:${n.x}px;top:${n.y}px`;x.innerHTML=`<div class=node-top></div><div class="port in"></div><div class="port out"></div><div class=node-body><div class=node-meta><span><i class=status-dot></i>${sn(n.status)}</span><span>${n.type}</span></div><h3>${esc(n.title)}</h3><p>${esc(n.desc)}</p><div class=node-foot><div class=tinybar><i style="width:${n.progress}%"></i></div><span>${n.progress}%</span></div></div>`;x.onpointerdown=e=>downNode(e,n);w.append(x)})}
 const cardW=()=>{const el=document.querySelector('.node');return el?el.offsetWidth:196};
 function edges(){
@@ -74,16 +74,17 @@ function dedupeLabels(){
   const st=$('#stage'),sr=st.getBoundingClientRect();
   const cardR=[...document.querySelectorAll('.node')].map(e=>e.getBoundingClientRect());
   const groupR=[...document.querySelectorAll('.group-box span')].map(e=>e.getBoundingClientRect());
-  const chromeR=[...document.querySelectorAll('.crumb,.stats,#overflowHints,.zoom,#mobileAdd,.minimap,.help')]
+  const chromeR=[...document.querySelectorAll('.crumb,.stats,#overflowHints,.zoom,#mobileAdd,.minimap,.help,.panhint')]
     .filter(e=>e.getClientRects().length).map(e=>e.getBoundingClientRect());
   const inView=r=>r.left>=sr.left-0.5&&r.right<=sr.right+0.5&&r.top>=sr.top-0.5&&r.bottom<=sr.bottom+0.5;
-  const kept=[];
-  [...document.querySelectorAll('#edgeWorld .edge-label')].forEach(l=>{
+  const labs=[...document.querySelectorAll('#edgeWorld .edge-label')],kept=[],ok=[];
+  labs.forEach(l=>{
     const r=l.getBoundingClientRect();
-    if(!inView(r)||chromeR.some(c=>ov(r,c))||cardR.some(c=>ov(r,c))||groupR.some(g=>ov(r,g))||kept.some(k=>ov(r,k)))l.remove();
-    else kept.push(r);
+    if(inView(r)&&!chromeR.some(c=>ov(r,c))&&!cardR.some(c=>ov(r,c))&&!groupR.some(g=>ov(r,g))&&!kept.some(k=>ov(r,k))){kept.push(r);ok.push(l)}
   });
-  const w=$('#edgeWorld');if(w)w.dataset.skipped=S.edges.length-kept.length;
+  const all=kept.length===labs.length&&labs.length===S.edges.length;
+  labs.forEach(l=>{l.style.display=all?'':'none'});
+  const w=$('#edgeWorld');if(w)w.dataset.painted=all?labs.length:0;
   document.querySelectorAll('.group-box span').forEach(sp=>{
     const r=sp.getBoundingClientRect();
     sp.style.visibility=inView(r)?'':'hidden';
@@ -110,7 +111,7 @@ function panTo(dir){const r=$('#stage').getBoundingClientRect(),dx=r.width*.72,d
   view();dirty()}
 function chromeInset(edge){
   const sr=$('#stage').getBoundingClientRect();let inset=0;
-  const sel=edge==='top'?'.canvas-top,#overflowHints':'.zoom,#mobileAdd,.minimap,.help';
+  const sel=edge==='top'?'.canvas-top,#overflowHints':'.zoom,#mobileAdd,.minimap,.help,.panhint';
   $$(sel).forEach(el=>{if(!el.getClientRects().length)return;const b=el.getBoundingClientRect();inset=Math.max(inset,edge==='top'?b.bottom-sr.top:sr.bottom-b.top)});
   return inset+10;
 }

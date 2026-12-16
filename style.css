@@ -27,3 +27,5 @@ header{background:#f8faf9}.left,.inspector{background:#e9f0f2}main{background-co
 #overflowHints[hidden],#overflowHints .hint[hidden],#overflowFades .fade[hidden]{display:none}
 @media(max-width:900px){#overflowHints{top:52px;right:10px}}
 @media(min-width:901px){.node{width:240px}.node-meta{flex-direction:row;justify-content:space-between;align-items:center;font-size:15.5px;gap:0}.node-meta span:last-child{align-self:auto}.node p{height:65px}}
+.panhint{display:none;position:absolute;left:12px;bottom:14px;z-index:8;font:900 13px monospace;letter-spacing:.04em;color:var(--blue);pointer-events:none}
+@media(max-width:900px){.panhint{display:block}}
