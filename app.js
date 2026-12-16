@@ -32,7 +32,10 @@ function edges(){
     return sp?{x:gb.offsetLeft+sp.offsetLeft,y:gb.offsetTop+sp.offsetTop,w:sp.offsetWidth,h:sp.offsetHeight}:null}).filter(Boolean);
   const placed=[];
   const over=(r,q)=>r.x<q.x+q.w&&r.x+r.w>q.x&&r.y<q.y+q.h&&r.y+r.h>q.y;
-  const cost=r=>{let a=0;
+  const st0=$('#stage'),sr0=st0.getBoundingClientRect(),v0=S.view;
+  const vx0=-v0.x/v0.z,vy0=-v0.y/v0.z,vx1=(sr0.width-v0.x)/v0.z,vy1=(sr0.height-v0.y)/v0.z;
+  const inView=r=>r.x>=vx0+2&&r.y>=vy0+2&&r.x+r.w<=vx1-2&&r.y+r.h<=vy1-2;
+  const cost=r=>{let a=inView(r)?0:Infinity;
     const add=q=>{if(!over(r,q))return;const w=Math.min(r.x+r.w,q.x+q.w)-Math.max(r.x,q.x),h=Math.min(r.y+r.h,q.y+q.h)-Math.max(r.y,q.y);a+=Math.max(0,w)*Math.max(0,h)};
     cards.forEach(add);gLabels.forEach(add);placed.forEach(add);return a};
   S.edges.forEach(e=>{
@@ -68,15 +71,23 @@ function downNode(e,n){e.stopPropagation();if(connecting){if(!from){from=n.id;se
 function add(type,x,y){checkpoint();let id='n'+Date.now();S.nodes.push({id,type,title:'New '+type,desc:'Add a useful description.',status:'todo',progress:0,x:x??(-S.view.x+innerWidth/2)/S.view.z,y:y??(-S.view.y+innerHeight/2)/S.view.z,due:''});select(id);setTimeout(()=>$('#nodeTitle').select(),30)}
 function dedupeLabels(){
   const ov=(a,b)=>a.right>b.left+0.5&&a.left<b.right-0.5&&a.bottom>b.top+0.5&&a.top<b.bottom-0.5;
+  const st=$('#stage'),sr=st.getBoundingClientRect();
   const cardR=[...document.querySelectorAll('.node')].map(e=>e.getBoundingClientRect());
   const groupR=[...document.querySelectorAll('.group-box span')].map(e=>e.getBoundingClientRect());
+  const chromeR=[...document.querySelectorAll('.crumb,.stats,#overflowHints,.zoom,#mobileAdd,.minimap,.help')]
+    .filter(e=>e.getClientRects().length).map(e=>e.getBoundingClientRect());
+  const inView=r=>r.left>=sr.left-0.5&&r.right<=sr.right+0.5&&r.top>=sr.top-0.5&&r.bottom<=sr.bottom+0.5;
   const kept=[];
   [...document.querySelectorAll('#edgeWorld .edge-label')].forEach(l=>{
     const r=l.getBoundingClientRect();
-    if(cardR.some(c=>ov(r,c))||groupR.some(g=>ov(r,g))||kept.some(k=>ov(r,k)))l.remove();
+    if(!inView(r)||chromeR.some(c=>ov(r,c))||cardR.some(c=>ov(r,c))||groupR.some(g=>ov(r,g))||kept.some(k=>ov(r,k)))l.remove();
     else kept.push(r);
   });
   const w=$('#edgeWorld');if(w)w.dataset.skipped=S.edges.length-kept.length;
+  document.querySelectorAll('.group-box span').forEach(sp=>{
+    const r=sp.getBoundingClientRect();
+    sp.style.visibility=inView(r)?'':'hidden';
+  });
 }
 function overflowHints(){
   const st=$('#stage'),hints=$('#overflowHints'),fades=$('#overflowFades'),pad=6;
