@@ -4,7 +4,7 @@
 header{box-shadow:none}.header-actions button,.tool.primary,.node,.minimap,.crypto-card,.crypto-card button,#toast,#mobileAdd{box-shadow:none}.node:before{display:none}.node:hover{box-shadow:none;border-color:var(--blue)}.node.selected{box-shadow:0 0 0 3px rgba(211,79,62,.14)}.crumb{box-shadow:none}.left,.inspector{background:#eef1ec}
 
 /* Wave 2: cool technical-board identity and deeper planning controls */
-:root{--paper:#edf2f5;--ink:#142d40;--blue:#21688f;--red:#e15648;--yellow:#f2c14e;--teal:#24877f;--line:#9fb4bf;--muted:#617882}
+:root{--paper:#edf2f5;--ink:#142d40;--blue:#21688f;--red:#e15648;--yellow:#f2c14e;--teal:#24877f;--line:#9fb4bf;--muted:#344046}
 body{background:var(--paper)}
 header{background:#f8faf9}.left,.inspector{background:#e9f0f2}main{background-color:#f7fafb;background-image:linear-gradient(rgba(33,104,143,.105) 1px,transparent 1px),linear-gradient(90deg,rgba(33,104,143,.105) 1px,transparent 1px)}
 .header-actions button:disabled{opacity:.3;cursor:not-allowed}.header-actions #undoBtn,.header-actions #redoBtn{font-size:17px;padding:5px 9px}
